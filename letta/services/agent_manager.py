@@ -402,7 +402,7 @@ class AgentManager:
                     agent_create.initial_message_sequence = []
             elif agent_create.agent_type == AgentType.voice_convo_agent:
                 tool_names |= set(BASE_VOICE_SLEEPTIME_CHAT_TOOLS)
-            elif agent_create.agent_type == AgentType.sleeptime_agent:
+            elif agent_create.agent_type in (AgentType.sleeptime_agent, AgentType.continual_learning_agent):
                 tool_names |= set(BASE_SLEEPTIME_TOOLS)
                 # NOTE: also overwrite initial message sequence to empty by default
                 if agent_create.initial_message_sequence is None:
@@ -474,7 +474,7 @@ class AgentManager:
                         self._should_exclude_model_from_base_tool_rules(agent_create.llm_config.model)
                         and agent_create.include_base_tool_rules is None
                     )
-                    and agent_create.agent_type != AgentType.sleeptime_agent
+                    and agent_create.agent_type not in (AgentType.sleeptime_agent, AgentType.continual_learning_agent)
                 ) or agent_create.include_base_tool_rules is False:
                     agent_create.include_base_tool_rules = False
                     logger.info(f"Overriding include_base_tool_rules to False for model: {agent_create.llm_config.model}")
@@ -1249,7 +1249,7 @@ class AgentManager:
 
             # Handle case where we're deleting a sleeptime agent (not the main agent)
             # In this case, we need to clean up the group and the main agent's enable_sleeptime flag
-            if agent.agent_type in {AgentType.sleeptime_agent, AgentType.voice_sleeptime_agent}:
+            if agent.agent_type in {AgentType.sleeptime_agent, AgentType.voice_sleeptime_agent, AgentType.continual_learning_agent}:
                 # Find the group that this sleeptime agent belongs to
                 group_query = (
                     select(GroupModel)
@@ -2046,7 +2046,7 @@ class AgentManager:
                     if other_agent_id != agent_id:
                         try:
                             other_agent = await AgentModel.read_async(db_session=session, identifier=other_agent_id, actor=actor)
-                            if other_agent.agent_type == AgentType.sleeptime_agent:
+                            if other_agent.agent_type in (AgentType.sleeptime_agent, AgentType.continual_learning_agent):
                                 # Check if block with same label already exists
                                 existing_block = next((b for b in other_agent.core_memory if b.label == block.label), None)
                                 if not existing_block:

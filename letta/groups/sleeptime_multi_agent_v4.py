@@ -248,6 +248,36 @@ class SleeptimeMultiAgentV4(LettaAgentV3):
                 },
             )
             await self.run_manager.update_run_by_id_async(run_id=run_id, update=run_update, actor=self.actor)
+
+            # Continual Learning execution block
+            try:
+                foreground_agent_state = await self.agent_manager.get_agent_by_id_async(agent_id=foreground_agent_id, actor=self.actor)
+                if foreground_agent_state.continual_learning_config:
+                    from letta.services.continual_learning_service import run_continual_learning_cycle
+                    foreground_agent = LettaAgentV3(agent_state=foreground_agent_state, actor=self.actor)
+                    
+                    recent_msgs = prior_messages + response_messages
+                    
+                    # Run the learning cycle
+                    # The `run_continual_learning_cycle` already checks conditions and dry-run flag
+                    report = await run_continual_learning_cycle(
+                        foreground_agent, 
+                        foreground_agent_state.continual_learning_config, 
+                        recent_msgs
+                    )
+
+                    # Update persist state only if it didn't skip
+                    if not report.skipped_reasons:
+                        from letta.schemas.agent import UpdateAgent
+                        update = UpdateAgent(
+                            last_learning_cycle_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                            learning_cycle_count=(foreground_agent_state.learning_cycle_count or 0) + 1
+                        )
+                        await self.agent_manager.update_agent_async(agent_id=foreground_agent_id, agent_update=update, actor=self.actor)
+            except Exception as cl_error:
+                # Log the error but do not fail the overall sleeptime step
+                self.logger.error(f"Continual learning cycle failed for agent {foreground_agent_id}: {str(cl_error)}")
+
             return result
         except Exception as e:
             run_update = RunUpdate(

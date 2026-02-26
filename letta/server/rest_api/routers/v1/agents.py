@@ -507,6 +507,34 @@ async def create_agent(
     Create an agent.
     """
     actor = await server.user_manager.get_actor_or_default_async(actor_id=headers.actor_id)
+    
+    if agent.continual_learning_config and agent.continual_learning_config.seed_from_library:
+        from letta.server.db import db_registry
+        from letta.orm.skill_library import SkillLibrary as ORMSkillLibrary
+        from sqlalchemy import select
+        async with db_registry.async_session() as session:
+            stmt = select(ORMSkillLibrary).where(
+                ORMSkillLibrary.organization_id == actor.organization_id
+            ).order_by(ORMSkillLibrary.usage_count.desc()).limit(10)
+            res = await session.execute(stmt)
+            best_skills = res.scalars().all()
+            if best_skills:
+                skill_texts = ["Seeded Organization Skills:\n"]
+                for s in best_skills:
+                    skill_texts.append(f"Skill '{s.name}': {s.description}")
+                    if s.example_invocation:
+                        skill_texts.append(f" Example: {s.example_invocation}")
+                
+                new_skill_block_val = "\n".join(skill_texts)
+                
+                # Check if 'persona' block exists, append to it, or create entirely new one
+                persona_block = next((b for b in agent.memory_blocks if b.label == "persona"), None)
+                if persona_block:
+                    persona_block.value = persona_block.value + "\n\n" + new_skill_block_val
+                else:
+                    from letta.schemas.block import CreateBlock
+                    agent.memory_blocks.append(CreateBlock(label="persona", value=new_skill_block_val))
+    
     return await server.create_agent_async(agent, actor=actor)
 
 
@@ -2316,3 +2344,89 @@ async def capture_messages(
         run_ids = await sleeptime_agent_loop.run_sleeptime_agents()
 
     return JSONResponse({"success": True, "messages_created": len(response_messages), "run_ids": run_ids})
+
+from letta.orm.learning_event import LearningEvent as ORMLearningEvent
+from letta.schemas.continual_learning import LearningEvent
+from sqlalchemy import select, update
+
+@router.get("/{agent_id}/learning-events", response_model=list[LearningEvent], operation_id="list_learning_events")
+async def list_learning_events(
+    agent_id: AgentId,
+    limit: int = Query(50),
+    offset: int = Query(0),
+    server: "SyncServer" = Depends(get_letta_server),
+    headers: HeaderParams = Depends(get_headers),
+):
+    """List learning events for an agent."""
+    actor = await server.user_manager.get_actor_or_default_async(actor_id=headers.actor_id)
+    _ = await server.agent_manager.get_agent_by_id_async(agent_id=agent_id, actor=actor)
+    
+    from letta.server.db import db_registry
+    async with db_registry.async_session() as session:
+        stmt = select(ORMLearningEvent).where(ORMLearningEvent.agent_id == agent_id).order_by(ORMLearningEvent.created_at.desc()).limit(limit).offset(offset)
+        res = await session.execute(stmt)
+        records = res.scalars().all()
+        return [LearningEvent.model_validate(r) for r in records]
+
+@router.post("/{agent_id}/learning-events/{event_id}/revert", response_model=LearningEvent, operation_id="revert_learning_event")
+async def revert_learning_event(
+    agent_id: AgentId,
+    event_id: str,
+    server: "SyncServer" = Depends(get_letta_server),
+    headers: HeaderParams = Depends(get_headers),
+):
+    """Revert a specific learning event."""
+    actor = await server.user_manager.get_actor_or_default_async(actor_id=headers.actor_id)
+    agent = await server.agent_manager.get_agent_by_id_async(agent_id=agent_id, actor=actor)
+    
+    from letta.server.db import db_registry
+    async with db_registry.async_session() as session:
+        stmt = select(ORMLearningEvent).where(ORMLearningEvent.id == event_id, ORMLearningEvent.agent_id == agent_id)
+        res = await session.execute(stmt)
+        event = res.scalars().first()
+        if not event:
+            raise HTTPException(status_code=404, detail="Learning event not found")
+        
+        if event.task in ("refine_persona", "consolidate_knowledge"):
+            block_label = "persona" if event.task == "refine_persona" else "human"
+            block = await server.agent_manager.get_block_with_label_async(agent_id=agent_id, block_label=block_label, actor=actor)
+            if block:
+                from letta.schemas.block import BlockUpdate
+                await server.block_manager.update_block_async(block_id=block.id, block_update=BlockUpdate(value=event.before_snapshot), actor=actor)
+        
+        event.was_applied = False
+        await session.commit()
+        return LearningEvent.model_validate(event)
+
+@router.post("/{agent_id}/learning-events/{event_id}/approve", response_model=LearningEvent, operation_id="approve_learning_event")
+async def approve_learning_event(
+    agent_id: AgentId,
+    event_id: str,
+    server: "SyncServer" = Depends(get_letta_server),
+    headers: HeaderParams = Depends(get_headers),
+):
+    """Approve a specific pending learning event and apply its changes."""
+    actor = await server.user_manager.get_actor_or_default_async(actor_id=headers.actor_id)
+    agent = await server.agent_manager.get_agent_by_id_async(agent_id=agent_id, actor=actor)
+    
+    from letta.server.db import db_registry
+    async with db_registry.async_session() as session:
+        stmt = select(ORMLearningEvent).where(ORMLearningEvent.id == event_id, ORMLearningEvent.agent_id == agent_id)
+        res = await session.execute(stmt)
+        event = res.scalars().first()
+        if not event:
+            raise HTTPException(status_code=404, detail="Learning event not found")
+            
+        if event.was_applied:
+            raise HTTPException(status_code=400, detail="Learning event was already applied.")
+        
+        if event.task in ("refine_persona", "consolidate_knowledge"):
+            block_label = "persona" if event.task == "refine_persona" else "human"
+            block = await server.agent_manager.get_block_with_label_async(agent_id=agent_id, block_label=block_label, actor=actor)
+            if block:
+                from letta.schemas.block import BlockUpdate
+                await server.block_manager.update_block_async(block_id=block.id, block_update=BlockUpdate(value=event.after_snapshot), actor=actor)
+        
+        event.was_applied = True
+        await session.commit()
+        return LearningEvent.model_validate(event)

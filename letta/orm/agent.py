@@ -106,6 +106,17 @@ class Agent(SqlalchemyBase, OrganizationMixin, ProjectMixin, TemplateEntityMixin
         String, nullable=True, doc="The stop reason from the agent's last run."
     )
 
+    # Continual Learning metrics
+    last_learning_cycle_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, doc="The timestamp when the agent last ran the learning cycle."
+    )
+    learning_cycle_count: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=0, doc="The number of times the learning cycle has run."
+    )
+    continual_learning_config: Mapped[Optional[dict]] = mapped_column(
+        JSON, nullable=True, doc="The continual learning configuration for the agent."
+    )
+
     # timezone
     timezone: Mapped[Optional[str]] = mapped_column(String, nullable=True, doc="The timezone of the agent (for the context window).")
 
@@ -255,6 +266,9 @@ class Agent(SqlalchemyBase, OrganizationMixin, ProjectMixin, TemplateEntityMixin
             "last_run_completion": self.last_run_completion,
             "last_run_duration_ms": self.last_run_duration_ms,
             "last_stop_reason": self.last_stop_reason,
+            "last_learning_cycle_at": self.last_learning_cycle_at,
+            "learning_cycle_count": self.learning_cycle_count,
+            "continual_learning_config": self.continual_learning_config,
             "timezone": self.timezone,
             "max_files_open": self.max_files_open,
             "per_file_view_window_char_limit": self.per_file_view_window_char_limit,
@@ -386,6 +400,9 @@ class Agent(SqlalchemyBase, OrganizationMixin, ProjectMixin, TemplateEntityMixin
             "last_run_completion": self.last_run_completion,
             "last_run_duration_ms": self.last_run_duration_ms,
             "last_stop_reason": self.last_stop_reason,
+            "last_learning_cycle_at": self.last_learning_cycle_at,
+            "learning_cycle_count": self.learning_cycle_count,
+            "continual_learning_config": self.continual_learning_config,
             "max_files_open": self.max_files_open,
             "per_file_view_window_char_limit": self.per_file_view_window_char_limit,
             "hidden": self.hidden,

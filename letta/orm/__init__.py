@@ -19,6 +19,8 @@ from letta.orm.identities_agents import IdentitiesAgents
 from letta.orm.identities_blocks import IdentitiesBlocks
 from letta.orm.identity import Identity
 from letta.orm.job import Job
+from letta.orm.learning_event import LearningEvent
+from letta.orm.skill_library import SkillLibrary
 from letta.orm.llm_batch_items import LLMBatchItem
 from letta.orm.llm_batch_job import LLMBatchJob
 from letta.orm.mcp_oauth import MCPOAuth

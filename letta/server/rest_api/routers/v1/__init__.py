@@ -27,6 +27,7 @@ from letta.server.rest_api.routers.v1.tags import router as tags_router
 from letta.server.rest_api.routers.v1.telemetry import router as telemetry_router
 from letta.server.rest_api.routers.v1.tools import router as tools_router
 from letta.server.rest_api.routers.v1.voice import router as voice_router
+from letta.server.rest_api.routers.v1.skill_library import router as skill_library_router
 from letta.server.rest_api.routers.v1.zai import router as zai_router
 
 ROUTERS = [
@@ -36,6 +37,7 @@ ROUTERS = [
     tools_router,
     sources_router,
     folders_router,
+    skill_library_router,
     agents_router,
     conversations_router,
     chat_completions_router,

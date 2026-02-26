@@ -89,6 +89,7 @@ class AgentType(str, Enum):
     sleeptime_agent = "sleeptime_agent"
     voice_convo_agent = "voice_convo_agent"
     voice_sleeptime_agent = "voice_sleeptime_agent"
+    continual_learning_agent = "continual_learning_agent"
 
 
 class ProviderCategory(str, Enum):

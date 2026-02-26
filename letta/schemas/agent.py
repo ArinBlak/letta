@@ -27,6 +27,7 @@ from letta.schemas.tool import Tool
 from letta.schemas.tool_rule import ToolRule
 from letta.services.summarizer.summarizer_config import CompactionSettings
 from letta.utils import calculate_file_defaults_based_on_context_window, create_random_username
+from letta.schemas.continual_learning import ContinualLearningConfig
 
 
 # TODO: Remove this upon next OSS release, there's a duplicate AgentType in enums
@@ -45,6 +46,7 @@ class AgentType(str, Enum):
     sleeptime_agent = "sleeptime_agent"
     voice_convo_agent = "voice_convo_agent"
     voice_sleeptime_agent = "voice_sleeptime_agent"
+    continual_learning_agent = "continual_learning_agent"
 
 
 # Relationship field literal type for AgentState include field to join related objects
@@ -149,6 +151,12 @@ class AgentState(OrmMetadataBase, validate_assignment=True):
     last_run_completion: Optional[datetime] = Field(None, description="The timestamp when the agent last completed a run.")
     last_run_duration_ms: Optional[int] = Field(None, description="The duration in milliseconds of the agent's last run.")
     last_stop_reason: Optional[StopReasonType] = Field(None, description="The stop reason from the agent's last run.")
+
+    last_learning_cycle_at: Optional[datetime] = Field(None, description="The timestamp when the agent last ran the learning cycle.")
+    learning_cycle_count: Optional[int] = Field(0, description="The number of times the learning cycle has run.")
+    continual_learning_config: Optional[ContinualLearningConfig] = Field(
+        None, description="The continual learning configuration for the agent."
+    )
 
     # timezone
     timezone: Optional[str] = Field(None, description="The timezone of the agent (IANA format).")
@@ -312,6 +320,9 @@ class CreateAgent(BaseModel, validate_assignment=True):  #
         description="If set to True, the agent will not remember previous messages (though the agent will still retain state via core memory blocks and archival/recall memory). Not recommended unless you have an advanced use case.",
     )
     enable_sleeptime: Optional[bool] = Field(None, description="If set to True, memory management will move to a background agent thread.")
+    continual_learning_config: Optional[ContinualLearningConfig] = Field(
+        None, description="The continual learning configuration for the agent."
+    )
     response_format: Optional[ResponseFormatUnion] = Field(
         None,
         description="Deprecated: Use `model_settings` field to configure response format instead. The response format for the agent.",
@@ -397,7 +408,7 @@ class CreateAgent(BaseModel, validate_assignment=True):  #
     @model_validator(mode="after")
     def validate_sleeptime_for_agent_type(self) -> "CreateAgent":
         """Validate that enable_sleeptime is True when agent_type is a specific value"""
-        AGENT_TYPES_REQUIRING_SLEEPTIME = {AgentType.voice_convo_agent}
+        AGENT_TYPES_REQUIRING_SLEEPTIME = {AgentType.voice_convo_agent, AgentType.continual_learning_agent}
 
         if self.agent_type in AGENT_TYPES_REQUIRING_SLEEPTIME:
             if not self.enable_sleeptime:
@@ -478,6 +489,9 @@ class UpdateAgent(BaseModel):
     )
 
     enable_sleeptime: Optional[bool] = Field(None, description="If set to True, memory management will move to a background agent thread.")
+    continual_learning_config: Optional[ContinualLearningConfig] = Field(
+        None, description="The continual learning configuration for the agent."
+    )
     last_run_completion: Optional[datetime] = Field(None, description="The timestamp when the agent last completed a run.")
     last_run_duration_ms: Optional[int] = Field(None, description="The duration in milliseconds of the agent's last run.")
     last_stop_reason: Optional[StopReasonType] = Field(None, description="The stop reason from the agent's last run.")

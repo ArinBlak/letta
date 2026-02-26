@@ -1,4 +1,5 @@
 from letta.prompts.system_prompts import (
+    continual_learning,
     letta_v1,
     memgpt_chat,
     memgpt_generate_tool,
@@ -24,6 +25,7 @@ SYSTEM_PROMPTS = {
     "sleeptime_doc_ingest": sleeptime_doc_ingest.PROMPT,
     "summary_system_prompt": summary_system_prompt.PROMPT,
     "memgpt_generate_tool": memgpt_generate_tool.PROMPT,
+    "continual_learning": continual_learning.PROMPT,
 }
 
 __all__ = ["SYSTEM_PROMPTS"]

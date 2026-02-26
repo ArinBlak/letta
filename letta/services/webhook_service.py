@@ -55,3 +55,38 @@ class WebhookService:
         except Exception as e:
             logger.error(f"Unexpected error sending step completion webhook for step {step_id}: {e}")
             return False
+
+    async def notify_learning_cycle_complete(self, agent_id: str, cycle_number: int, events_count: int) -> bool:
+        """
+        Send a POST request to the configured webhook URL when a continual learning cycle completes.
+        """
+        if not self.webhook_url:
+            return False
+
+        try:
+            headers = {}
+            if self.webhook_key:
+                headers["Authorization"] = f"Bearer {self.webhook_key}"
+
+            payload = {
+                "event_type": "learning_cycle_complete",
+                "agent_id": agent_id,
+                "cycle_number": cycle_number,
+                "events_count": events_count,
+            }
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    self.webhook_url,
+                    json=payload,
+                    headers=headers,
+                )
+                response.raise_for_status()
+
+            logger.info(f"Successfully sent learning cycle webhook for agent {agent_id}, cycle {cycle_number}")
+            return True
+
+        except Exception as e:
+            logger.error(f"Error sending learning cycle webhook for agent {agent_id}: {e}")
+            return False
+
